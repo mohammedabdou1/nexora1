@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  name           String
+  baseCurrency   String   @default("EGP")
+  selectedPeriod String   @default("2026-12")
+  periodClosed   Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  accounts       Account[]
+  journalEntries JournalEntry[]
+  invoices       Invoice[]
+  bankAccounts   BankAccount[]
+  whtRecords     WhtTransaction[]
+  inventoryItems InventoryItem[]
+  fixedAssets    FixedAsset[]
+  employees      Employee[]
+  auditLogs      AuditLog[]
+}
+
+model Account {
+  id        String   @id @default(cuid())
+  orgId     String
+  code      String
+  nameAr    String
+  type      String   // Asset, Liability, Equity, Revenue, Expense
+  normal    String   // Debit, Credit
+  currency  String   @default("EGP")
+  active    Boolean  @default(true)
+  opening   Decimal  @default(0) @db.Decimal(18, 4)
+
+  org          Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  journalLines JournalLine[]
+
+  @@unique([orgId, code])
+  @@index([orgId, type])
+}
+
+model JournalEntry {
+  id          String   @id @default(cuid())
+  orgId       String
+  entryNumber String
+  date        String
+  period      String
+  description String
+  reference   String   @default("")
+  status      String   @default("Draft") // Draft, Posted, Reversed
+  createdBy   String
+  approvedBy  String?
+  reversedBy  String?
+  createdAt   DateTime @default(now())
+
+  org   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lines JournalLine[]
+
+  @@unique([orgId, entryNumber])
+  @@index([orgId, period, status])
+}
+
+model JournalLine {
+  id          String  @id @default(cuid())
+  orgId       String
+  entryId     String
+  accountCode String
+  debit       Decimal @default(0) @db.Decimal(18, 4)
+  credit      Decimal @default(0) @db.Decimal(18, 4)
+
+  entry   JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account Account      @relation(fields: [orgId, accountCode], references: [orgId, code])
+
+  @@index([orgId, entryId])
+  @@index([orgId, accountCode])
+}
+
+model Invoice {
+  id           String   @id @default(cuid())
+  orgId        String
+  invoiceNo    String
+  partyName    String
+  currency     String   @default("EGP")
+  exchangeRate Decimal  @default(1) @db.Decimal(18, 6)
+  netAmount    Decimal  @db.Decimal(18, 4)
+  vatAmount    Decimal  @db.Decimal(18, 4)
+  totalAmount  Decimal  @db.Decimal(18, 4)
+  paidAmount   Decimal  @default(0) @db.Decimal(18, 4)
+  status       String   @default("Open") // Open, Partial, Paid
+  createdAt    DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, invoiceNo])
+  @@index([orgId, status])
+}
+
+model BankAccount {
+  id             String  @id @default(cuid())
+  orgId          String
+  name           String
+  glCode         String
+  currency       String  @default("EGP")
+  foreignBalance Decimal @default(0) @db.Decimal(18, 4)
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, glCode])
+}
+
+model WhtTransaction {
+  id                String   @id @default(cuid())
+  orgId             String
+  period            String
+  date              String
+  supplierName      String
+  supplierTaxId     String
+  nature            String
+  rate              Int
+  netAmount         Decimal  @db.Decimal(18, 4)
+  whtAmount         Decimal  @db.Decimal(18, 4)
+  payableToSupplier Decimal  @db.Decimal(18, 4)
+  journalId         String?
+  createdAt         DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, period])
+}
+
+model InventoryItem {
+  id           String  @id @default(cuid())
+  orgId        String
+  sku          String
+  nameAr       String
+  reorderLevel Int     @default(5)
+  totalQty     Int     @default(0)
+  totalValue   Decimal @default(0) @db.Decimal(18, 4)
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, sku])
+  @@index([orgId, reorderLevel])
+}
+
+model FixedAsset {
+  id             String  @id @default(cuid())
+  orgId          String
+  nameAr         String
+  cost           Decimal @db.Decimal(18, 4)
+  accumulatedDep Decimal @default(0) @db.Decimal(18, 4)
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model Employee {
+  id          String  @id @default(cuid())
+  orgId       String
+  nameAr      String
+  title       String
+  basicSalary Decimal @db.Decimal(18, 4)
+  allowances  Decimal @default(0) @db.Decimal(18, 4)
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  orgId     String
+  action    String
+  detail    String
+  actor     String
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+}
